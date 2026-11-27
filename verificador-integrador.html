@@ -1,0 +1,545 @@
+<meta charset="utf-8">
+<title>Verificador del integrador</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: una columna de cuaderno de laboratorio; cada bloque = una sección del notebook, con controles arriba y la gráfica debajo */
+:root {
+  --bg: #f2f5f7;
+  --surface: #ffffff;
+  --ink: #13202b;
+  --muted: #586a79;
+  --line: #d3dce4;
+  --grid: #e6ecf1;
+  --accent: #1d5fa8;
+  --ok: #1d7f4e;
+  --ok-bg: #e3f3ea;
+  --bad: #b42335;
+  --bad-bg: #fbe7ea;
+  --c-exact: #13202b;
+  --c-euler: #d1495b;
+  --c-heun: #b97f00;
+  --c-rk4: #0e8a8c;
+  --c-simp: #6a4fbd;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e141a; --surface: #151d25; --ink: #e4ebf1; --muted: #93a3b2; --line: #2a3643; --grid: #1e2832;
+    --accent: #6aa8ec; --ok: #5fd39a; --ok-bg: #143224; --bad: #ff7b8b; --bad-bg: #3a1820;
+    --c-exact: #e4ebf1; --c-euler: #ff6b7d; --c-heun: #f2b630; --c-rk4: #3cc8c4; --c-simp: #a88cff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e141a; --surface: #151d25; --ink: #e4ebf1; --muted: #93a3b2; --line: #2a3643; --grid: #1e2832;
+  --accent: #6aa8ec; --ok: #5fd39a; --ok-bg: #143224; --bad: #ff7b8b; --bad-bg: #3a1820;
+  --c-exact: #e4ebf1; --c-euler: #ff6b7d; --c-heun: #f2b630; --c-rk4: #3cc8c4; --c-simp: #a88cff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 48px;
+}
+.wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.15; }
+h1 { font-size: clamp(1.9rem, 4.5vw, 2.8rem); font-weight: 700; letter-spacing: -0.02em; }
+h2 { font-size: 1.45rem; font-weight: 600; }
+h3 { font-size: 1.02rem; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+.mono, code { font-family: var(--f-mono); font-size: 0.92em; }
+.tag { font-family: var(--f-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.muted { color: var(--muted); }
+
+header.hero { padding-block: 40px 8px; display: grid; gap: 16px; }
+.eq { font-family: var(--f-mono); font-size: 1.05rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; display: inline-flex; flex-wrap: wrap; gap: 6px 22px; width: fit-content; max-width: 100%; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 2px; }
+.kpi b { font-family: var(--f-mono); font-size: 1.5rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.kpi span { font-size: 0.82rem; color: var(--muted); }
+
+section.block { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 22px; display: grid; gap: 16px; min-width: 0; }
+.head { display: grid; gap: 6px; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end; }
+.ctl { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.ctl output { font-family: var(--f-mono); color: var(--ink); }
+select, input[type="range"] { font: inherit; }
+select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+input[type="range"] { width: 200px; max-width: 100%; accent-color: var(--accent); }
+.toggles { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px 4px 8px; font-size: 0.85rem; cursor: pointer; user-select: none; background: var(--bg); }
+.chip input { margin: 0; accent-color: var(--accent); }
+.sw { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+button { font: inherit; font-weight: 500; border: 1px solid var(--accent); background: var(--accent); color: var(--surface); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+button.ghost { background: transparent; color: var(--accent); }
+button:focus-visible, select:focus-visible, input:focus-visible, .chip:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.chart { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--muted); font-family: var(--f-mono); font-size: 13px; }
+.chart .axis { stroke: var(--line); }
+.chart .gridl { stroke: var(--grid); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.85rem; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-weight: 600; color: var(--muted); font-size: 0.8rem; }
+td.mono { font-family: var(--f-mono); }
+.pill { display: inline-block; font-family: var(--f-mono); font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; }
+.pill.ok { color: var(--ok); background: var(--ok-bg); }
+.pill.bad { color: var(--bad); background: var(--bad-bg); }
+
+.readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.readout { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 2px; border-left-width: 4px; }
+.readout b { font-family: var(--f-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+.readout span { font-size: 0.8rem; color: var(--muted); }
+
+.two { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
+.two > * { min-width: 0; }
+@media (max-width: 760px) { .two { grid-template-columns: 1fr; } section.block { padding: 16px; } }
+
+canvas { width: 100%; max-width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.claims { display: grid; gap: 10px; }
+.claim { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: start; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.claim:last-child { border-bottom: 0; }
+.claim p { max-width: none; }
+.note { font-size: 0.85rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+  <header class="hero">
+    <span class="tag">Proyecto 3 · Ecuaciones Diferenciales · Unidad 3</span>
+    <h1>¿Qué tan bueno es su integrador?</h1>
+    <p class="muted">Esta página vuelve a calcular en tu navegador todo lo del notebook: los mismos métodos, los mismos pasos y las mismas fórmulas. Cada resultado se compara con el valor que imprimió el notebook. Mueve los controles para ver qué pasa con otros pasos o tiempos.</p>
+    <div class="eq"><span>y'' + y = 0</span><span>y(0) = 1, y'(0) = 0</span><span>exacta: y(t) = cos t</span><span>u' = v, v' = −u</span></div>
+    <div class="kpis" id="kpis"></div>
+  </header>
+
+  <section class="block" id="explorador">
+    <div class="head">
+      <span class="tag">Secciones 3 y 5 · Solución exacta frente a los métodos</span>
+      <h2>Explorador de soluciones</h2>
+      <p class="muted">El notebook usa h = 0,1 hasta t = 10. Cambia el paso o el tiempo final y mira cómo Euler se abre mientras Heun y RK4 siguen a cos t.</p>
+    </div>
+    <div class="controls">
+      <label class="ctl" for="ex-h">Tamaño de paso h
+        <select id="ex-h"></select>
+      </label>
+      <label class="ctl" for="ex-T">Tiempo final: <output id="ex-T-out">10</output>
+        <input type="range" id="ex-T" min="5" max="50" step="5" value="10">
+      </label>
+      <div class="toggles" id="ex-toggles"></div>
+    </div>
+    <svg class="chart" id="ex-chart" viewBox="0 0 760 330" role="img" aria-label="Posición u(t) exacta y aproximada"></svg>
+    <div class="readouts" id="ex-read"></div>
+  </section>
+
+  <section class="block" id="paso">
+    <div class="head">
+      <span class="tag">Sección 3 · Cómo avanza cada método</span>
+      <h2>El primer paso, pendiente por pendiente</h2>
+      <p class="muted">Todos parten de [u, v] = [1, 0]. La pendiente es <code>sistema(t, Y) = [v, −u]</code>. Euler usa una pendiente, Heun dos y RK4 cuatro.</p>
+    </div>
+    <div class="controls">
+      <label class="ctl" for="st-h">h = <output id="st-h-out">0,1</output>
+        <input type="range" id="st-h" min="0.01" max="0.5" step="0.01" value="0.1">
+      </label>
+    </div>
+    <div class="scroll"><table id="st-table"></table></div>
+    <p class="note" id="st-note"></p>
+  </section>
+
+  <section class="block" id="orden">
+    <div class="head">
+      <span class="tag">Secciones 4 y 6 · Error global y orden observado</span>
+      <h2>Error en t = 10 y orden de convergencia</h2>
+      <p class="muted">e(h) = |u<sub>num</sub>(10) − cos 10|. El orden se estima con p ≈ log₂(e(h) / e(h/2)) usando h = 0,05 y 0,025, como en el notebook.</p>
+    </div>
+    <div class="scroll"><table id="or-table"></table></div>
+    <div class="two">
+      <div>
+        <h3>Escala log-log</h3>
+        <svg class="chart" id="or-chart" viewBox="0 0 560 340" role="img" aria-label="Error frente a h en escala log-log"></svg>
+        <div class="legend" id="or-legend"></div>
+      </div>
+      <div style="display:grid;gap:12px;align-content:start">
+        <label class="chip" for="or-ext"><input type="checkbox" id="or-ext"> Agregar h = 0,2 y 0,0125</label>
+        <p class="note">Las líneas grises punteadas son pendientes de referencia 1, 2 y 4. Cada método debe correr paralelo a la suya: la pendiente en log-log es el orden.</p>
+        <p class="note">Al reducir h a la mitad el error se divide entre 2ᵖ: unas 2 veces con Euler, 4 con Heun y 16 con RK4.</p>
+        <div class="readouts" id="or-ratio" style="grid-template-columns:1fr"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="energia">
+    <div class="head">
+      <span class="tag">Sección 7 · Euler simpléctico y energía</span>
+      <h2>La energía a largo plazo</h2>
+      <p class="muted">La energía exacta E = ½(u² + v²) vale 0,50 siempre. Euler explícito la hace crecer; Euler simpléctico actualiza primero v y luego u con la v nueva, y la mantiene acotada.</p>
+    </div>
+    <div class="controls">
+      <label class="ctl" for="en-h">Tamaño de paso h
+        <select id="en-h"></select>
+      </label>
+      <label class="ctl" for="en-T">Tiempo final: <output id="en-T-out">50</output>
+        <input type="range" id="en-T" min="10" max="200" step="10" value="50">
+      </label>
+      <label class="chip" for="en-rk4"><input type="checkbox" id="en-rk4"> Mostrar también RK4</label>
+    </div>
+    <div class="two">
+      <div>
+        <h3>Energía E(t)</h3>
+        <svg class="chart" id="en-chart" viewBox="0 0 560 320" role="img" aria-label="Energía en el tiempo"></svg>
+      </div>
+      <div>
+        <h3>Zoom: Euler simpléctico</h3>
+        <svg class="chart" id="en-zoom" viewBox="0 0 400 320" role="img" aria-label="Energía del método simpléctico ampliada"></svg>
+      </div>
+    </div>
+    <div class="readouts" id="en-read"></div>
+  </section>
+
+  <section class="block" id="animacion">
+    <div class="head">
+      <span class="tag">Sección 8 · Animación comparativa</span>
+      <h2>Los dos péndulos lado a lado</h2>
+      <p class="muted">Usa los datos de la sección anterior. El estado u se dibuja como ángulo: x = sen u, y = −cos u. Con Euler la amplitud crece hasta dar vueltas completas.</p>
+    </div>
+    <div class="controls">
+      <button id="an-play">Reproducir</button>
+      <button class="ghost" id="an-reset">Reiniciar</button>
+      <label class="ctl" for="an-scrub">Tiempo simulado: <output id="an-t">0,0 s</output>
+        <input type="range" id="an-scrub" min="0" max="1000" step="1" value="0">
+      </label>
+    </div>
+    <canvas id="an-canvas" width="900" height="380"></canvas>
+  </section>
+
+</div>
+
+<script>
+(() => {
+  // ---------- Modelo (secciones 1 y 2) ----------
+  const y0 = [1, 0];
+  const exacta = t => Math.cos(t);
+  const sistema = (t, Y) => [Y[1], -Y[0]];
+  const energia = (u, v) => 0.5 * (u * u + v * v);
+
+  // ---------- Integradores (sección 3), misma lógica que integrar() ----------
+  function pasos(t0, tf, h) {
+    if (h <= 0) throw new Error("h debe ser positivo");
+    const n = Math.round((tf - t0) / h);
+    if (n < 0 || Math.abs(t0 + n * h - tf) > 1e-9) throw new Error("El intervalo debe ser múltiplo de h");
+    return n;
+  }
+  function integrar(metodo, yi, t0, tf, h) {
+    const n = pasos(t0, tf, h);
+    const T = new Float64Array(n + 1), U = new Float64Array(n + 1), V = new Float64Array(n + 1);
+    U[0] = yi[0]; V[0] = yi[1];
+    for (let i = 0; i <= n; i++) T[i] = t0 + i * h;
+    const add = (a, b, s) => [a[0] + s * b[0], a[1] + s * b[1]];
+    for (let i = 0; i < n; i++) {
+      const ti = T[i], yn = [U[i], V[i]];
+      let next;
+      if (metodo === "Euler") {
+        next = add(yn, sistema(ti, yn), h);
+      } else if (metodo === "Heun") {
+        const k1 = sistema(ti, yn);
+        const k2 = sistema(ti + h, add(yn, k1, h));
+        next = [yn[0] + h / 2 * (k1[0] + k2[0]), yn[1] + h / 2 * (k1[1] + k2[1])];
+      } else if (metodo === "RK4") {
+        const k1 = sistema(ti, yn);
+        const k2 = sistema(ti + h / 2, add(yn, k1, h / 2));
+        const k3 = sistema(ti + h / 2, add(yn, k2, h / 2));
+        const k4 = sistema(ti + h, add(yn, k3, h));
+        next = [0, 1].map(j => yn[j] + h / 6 * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]));
+      } else if (metodo === "Simpléctico") {
+        const vn = yn[1] - h * yn[0];
+        next = [yn[0] + h * vn, vn];
+      } else throw new Error("Método no reconocido: " + metodo);
+      U[i + 1] = next[0]; V[i + 1] = next[1];
+    }
+    return { T, U, V };
+  }
+  const errorEn = (metodo, h, tf = 10) => {
+    const r = integrar(metodo, y0, 0, tf, h);
+    return Math.abs(r.U[r.U.length - 1] - exacta(tf));
+  };
+
+  // ---------- Valores impresos por el notebook ----------
+  const NB = {
+    err: {
+      Euler: [5.697755e-01, 2.437548e-01, 1.129656e-01],
+      Heun: [8.117108e-03, 2.141559e-03, 5.506601e-04],
+      RK4: [3.935337e-06, 2.648879e-07, 1.713608e-08],
+    },
+    orden: { Euler: 1.11, Heun: 1.96, RK4: 3.95 },
+    E0: 0.50, Efin: 6.0723, factor: 12.14, sMin: 0.4878, sMax: 0.5128,
+  };
+  const PASOS = [0.1, 0.05, 0.025];
+  const METODOS = ["Euler", "Heun", "RK4"];
+  const COLOR = { Exacta: "var(--c-exact)", Euler: "var(--c-euler)", Heun: "var(--c-heun)", RK4: "var(--c-rk4)", "Simpléctico": "var(--c-simp)" };
+  const NOMBRE = { Euler: "Euler explícito", Heun: "Heun (RK2)", RK4: "RK4", "Simpléctico": "Euler simpléctico", Exacta: "Exacta: cos t" };
+
+  // ---------- Formato ----------
+  const fx = (x, d = 4) => x.toFixed(d).replace(".", ",");
+  const fe = x => x.toExponential(6).replace(/e([+-])(\d)$/, "e$10$2");
+  const fh = h => String(h).replace(".", ",");
+  const pill = ok => `<span class="pill ${ok ? "ok" : "bad"}">${ok ? "✓ coincide" : "✗ no coincide"}</span>`;
+  const sameSci = (a, b) => Math.abs(a - b) <= Math.abs(b) * 5e-7 + 1e-15;
+
+  // ---------- Gráficas SVG sencillas ----------
+  function niceTicks(min, max, count = 6) {
+    const range = max - min || 1;
+    let step = Math.pow(10, Math.floor(Math.log10(range / count)));
+    const err = range / count / step;
+    if (err >= 7.5) step *= 10; else if (err >= 3.5) step *= 5; else if (err >= 1.5) step *= 2;
+    const out = [];
+    for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9; v += step) out.push(+v.toFixed(12));
+    return out;
+  }
+  function plot(svg, cfg) {
+    const vb = svg.viewBox.baseVal, W = vb.width, H = vb.height;
+    const m = { l: 62, r: 14, t: 12, b: 44 };
+    const tx = cfg.xlog ? Math.log10 : x => x, ty = cfg.ylog ? Math.log10 : y => y;
+    let xs = [], ys = [];
+    cfg.series.forEach(s => { xs.push(...s.x); ys.push(...s.y); });
+    (cfg.hlines || []).forEach(h => ys.push(h.y));
+    let [x0, x1] = cfg.xdom || [Math.min(...xs.map(tx)), Math.max(...xs.map(tx))];
+    let [y0d, y1d] = cfg.ydom || [Math.min(...ys.filter(y => !cfg.ylog || y > 0).map(ty)), Math.max(...ys.map(ty))];
+    if (!cfg.ydom) { const pad = (y1d - y0d || 1) * 0.06; y0d -= pad; y1d += pad; }
+    if (cfg.xlog) { x0 = Math.floor(x0 * 4) / 4 - 0.05; x1 = Math.ceil(x1 * 4) / 4 + 0.05; }
+    if (cfg.ylog) { y0d = Math.floor(y0d); y1d = Math.ceil(y1d); }
+    const X = v => m.l + (tx(v) - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = v => H - m.b - (ty(v) - y0d) / (y1d - y0d) * (H - m.t - m.b);
+    let g = "";
+    const xt = cfg.xlog ? cfg.xticks : niceTicks(x0, x1, 7);
+    const yt = cfg.ylog ? Array.from({ length: y1d - y0d + 1 }, (_, i) => Math.pow(10, y0d + i)) : niceTicks(y0d, y1d, 6);
+    yt.forEach(v => {
+      const y = Y(v);
+      g += `<line class="gridl" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/>`;
+      const lab = cfg.ylog ? `1e${Math.round(Math.log10(v))}` : (cfg.yfmt ? cfg.yfmt(v) : fx(v, Math.abs(v) < 1 && v !== 0 ? (cfg.ydec ?? 1) : 0));
+      g += `<text x="${m.l - 8}" y="${y + 4}" text-anchor="end">${lab}</text>`;
+    });
+    xt.forEach(v => {
+      const x = X(v);
+      g += `<line class="gridl" x1="${x}" x2="${x}" y1="${m.t}" y2="${H - m.b}"/>`;
+      g += `<text x="${x}" y="${H - m.b + 16}" text-anchor="middle">${cfg.xlog ? fh(v) : fx(v, 0)}</text>`;
+    });
+    g += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/><line class="axis" x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${H - m.b}"/>`;
+    g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle">${cfg.xlabel}</text>`;
+    g += `<text transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">${cfg.ylabel}</text>`;
+    (cfg.hlines || []).forEach(h => {
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(h.y)}" y2="${Y(h.y)}" stroke="var(--muted)" stroke-dasharray="2 4" stroke-width="1.5"/>`;
+    });
+    g += `<defs><clipPath id="clip-${svg.id}"><rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}"/></clipPath></defs><g clip-path="url(#clip-${svg.id})">`;
+    cfg.series.forEach(s => {
+      const step = Math.max(1, Math.floor(s.x.length / 900));
+      let d = "";
+      for (let i = 0; i < s.x.length; i += step) d += (d ? "L" : "M") + X(s.x[i]).toFixed(1) + " " + Y(s.y[i]).toFixed(1);
+      const last = s.x.length - 1;
+      if ((last % step) !== 0) d += "L" + X(s.x[last]).toFixed(1) + " " + Y(s.y[last]).toFixed(1);
+      g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w || 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ""} stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (s.dots) s.x.forEach((x, i) => { g += `<circle cx="${X(x)}" cy="${Y(s.y[i])}" r="4" fill="${s.color}"/>`; });
+    });
+    g += "</g>";
+    svg.innerHTML = g;
+  }
+  const legendHTML = items => items.map(([n, c, dash]) =>
+    `<span><svg width="22" height="8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" stroke="${c}" stroke-width="3" ${dash ? `stroke-dasharray="${dash}"` : ""}/></svg>${n}</span>`).join("");
+
+  // ---------- KPIs (calculados en vivo) ----------
+  function ordenDe(met) { const e = PASOS.map(h => errorEn(met, h)); return Math.log2(e[1] / e[2]); }
+  const ordenes = Object.fromEntries(METODOS.map(m => [m, ordenDe(m)]));
+  {
+    const e50 = integrar("Euler", y0, 0, 50, 0.05);
+    const n = e50.U.length - 1, Ef = energia(e50.U[n], e50.V[n]);
+    document.getElementById("kpis").innerHTML = [
+      [fx(ordenes.Euler, 2), "Orden observado de Euler (teórico 1)"],
+      [fx(ordenes.Heun, 2), "Orden observado de Heun (teórico 2)"],
+      [fx(ordenes.RK4, 2), "Orden observado de RK4 (teórico 4)"],
+      [fx(Ef / 0.5, 2) + "×", "Crecimiento de la energía con Euler en 50 s"],
+    ].map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("");
+  }
+
+  // ---------- Explorador ----------
+  const H_OPC = [0.5, 0.25, 0.2, 0.1, 0.05, 0.025, 0.01];
+  const exH = document.getElementById("ex-h"), exT = document.getElementById("ex-T");
+  exH.innerHTML = H_OPC.map(h => `<option value="${h}" ${h === 0.1 ? "selected" : ""}>${fh(h)}${h === 0.1 ? " (notebook)" : ""}</option>`).join("");
+  const exOn = { Exacta: true, Euler: true, Heun: true, RK4: true, "Simpléctico": false };
+  document.getElementById("ex-toggles").innerHTML = Object.keys(exOn).map(k =>
+    `<label class="chip" for="ex-${k}"><input type="checkbox" id="ex-${k}" data-k="${k}" ${exOn[k] ? "checked" : ""}><span class="sw" style="background:${COLOR[k]}"></span>${NOMBRE[k]}</label>`).join("");
+  document.getElementById("ex-toggles").addEventListener("change", e => { exOn[e.target.dataset.k] = e.target.checked; drawEx(); });
+  function drawEx() {
+    const h = +exH.value, T = +exT.value;
+    document.getElementById("ex-T-out").textContent = T;
+    const series = [], reads = [];
+    const base = integrar("RK4", y0, 0, T, h);
+    const tFine = Array.from({ length: 801 }, (_, i) => i * T / 800);
+    if (exOn.Exacta) series.push({ x: tFine, y: tFine.map(exacta), color: COLOR.Exacta, w: 3 });
+    const estilo = { Euler: {}, Heun: { dash: "7 5" }, RK4: { dash: "2 4", w: 3 }, "Simpléctico": { dash: "10 4 2 4" } };
+    ["Euler", "Heun", "RK4", "Simpléctico"].forEach(m => {
+      const r = integrar(m, y0, 0, T, h);
+      const n = r.U.length - 1, err = Math.abs(r.U[n] - exacta(T));
+      if (exOn[m]) series.push({ x: r.T, y: r.U, color: COLOR[m], ...estilo[m] });
+      reads.push(`<div class="readout" style="border-left-color:${COLOR[m]}"><span>${NOMBRE[m]} · error en t = ${T}</span><b>${fe(err)}</b></div>`);
+    });
+    plot(document.getElementById("ex-chart"), { series, xlabel: "Tiempo t", ylabel: "Posición u(t)", ydec: 1 });
+    document.getElementById("ex-read").innerHTML = reads.join("");
+  }
+  exH.addEventListener("change", drawEx); exT.addEventListener("input", drawEx);
+
+  // ---------- Primer paso ----------
+  const stH = document.getElementById("st-h");
+  function drawStep() {
+    const h = +stH.value, yn = [1, 0];
+    document.getElementById("st-h-out").textContent = fx(h, 2);
+    const v = a => `[${fx(a[0], 6)}, ${fx(a[1], 6)}]`;
+    const add = (a, b, s) => [a[0] + s * b[0], a[1] + s * b[1]];
+    const e1 = add(yn, sistema(0, yn), h);
+    const hk1 = sistema(0, yn), hk2 = sistema(h, add(yn, hk1, h));
+    const he = [0, 1].map(j => yn[j] + h / 2 * (hk1[j] + hk2[j]));
+    const r1 = sistema(0, yn), r2 = sistema(h / 2, add(yn, r1, h / 2)), r3 = sistema(h / 2, add(yn, r2, h / 2)), r4 = sistema(h, add(yn, r3, h));
+    const re = [0, 1].map(j => yn[j] + h / 6 * (r1[j] + 2 * r2[j] + 2 * r3[j] + r4[j]));
+    const ex = [Math.cos(h), -Math.sin(h)];
+    const row = (m, ks, res) => `<tr><td><span class="sw" style="background:${COLOR[m] || COLOR.Exacta};margin-right:8px"></span>${NOMBRE[m]}</td><td class="mono">${ks}</td><td class="mono">${v(res)}</td><td class="mono">${m === "Exacta" ? "—" : fe(Math.abs(res[0] - ex[0]))}</td></tr>`;
+    document.getElementById("st-table").innerHTML =
+      `<tr><th>Método</th><th>Pendientes usadas [u', v']</th><th>Y₁ = [u, v] en t = h</th><th>Error en u</th></tr>` +
+      row("Euler", `k1 = ${v(hk1)}`, e1) +
+      row("Heun", `k1 = ${v(hk1)}<br>k2 = ${v(hk2)}`, he) +
+      row("RK4", `k1 = ${v(r1)}<br>k2 = ${v(r2)}<br>k3 = ${v(r3)}<br>k4 = ${v(r4)}`, re) +
+      row("Exacta", "cos h, −sen h", ex);
+    document.getElementById("st-note").textContent =
+      `Tras un solo paso, Euler deja u en 1: solo mira la pendiente del inicio, donde la posición todavía no cambia (u' = v = 0). Con h = ${fx(h, 2)} hacen falta ${Math.round(10 / h)} pasos para llegar a t = 10, y estos errores se acumulan.`;
+  }
+  stH.addEventListener("input", drawStep);
+
+  // ---------- Orden y log-log ----------
+  function drawOrden() {
+    const filas = METODOS.map(m => {
+      const e = PASOS.map(h => errorEn(m, h));
+      const p = Math.log2(e[1] / e[2]);
+      const okE = e.every((x, i) => sameSci(x, NB.err[m][i]));
+      const okP = fx(p, 2) === fx(NB.orden[m], 2);
+      return `<tr><td>${NOMBRE[m]}</td>${e.map(x => `<td class="mono">${fe(x)}</td>`).join("")}<td class="mono">${fx(p, 2)}</td><td class="mono">${fx(NB.orden[m], 2)}</td><td>${pill(okE && okP)}</td></tr>`;
+    }).join("");
+    document.getElementById("or-table").innerHTML =
+      `<tr><th>Método</th><th>e(0,1)</th><th>e(0,05)</th><th>e(0,025)</th><th>Orden aquí</th><th>Orden notebook</th><th>Comparación</th></tr>${filas}`;
+    const hs = document.getElementById("or-ext").checked ? [0.2, 0.1, 0.05, 0.025, 0.0125] : PASOS;
+    const series = [];
+    METODOS.forEach(m => series.push({ x: hs, y: hs.map(h => errorEn(m, h)), color: COLOR[m], dots: true, w: 2.5 }));
+    // pendientes de referencia ancladas al último punto de cada método
+    const pRef = { Euler: 1, Heun: 2, RK4: 4 };
+    METODOS.forEach(m => {
+      const hmin = hs[hs.length - 1], emin = errorEn(m, hmin) * 0.45;
+      series.unshift({ x: hs, y: hs.map(h => emin * Math.pow(h / hmin, pRef[m])), color: "var(--muted)", dash: "3 5", w: 1.2 });
+    });
+    plot(document.getElementById("or-chart"), { series, xlog: true, ylog: true, xticks: hs, xlabel: "Tamaño de paso h (escala log)", ylabel: "Error en t = 10 (escala log)" });
+    document.getElementById("or-legend").innerHTML = legendHTML([...METODOS.map(m => [NOMBRE[m], COLOR[m]]), ["Pendiente de referencia", "var(--muted)", "3 5"]]);
+    document.getElementById("or-ratio").innerHTML = METODOS.map(m => {
+      const r = errorEn(m, 0.05) / errorEn(m, 0.025);
+      return `<div class="readout" style="border-left-color:${COLOR[m]}"><span>${NOMBRE[m]}: e(0,05) / e(0,025)</span><b>${fx(r, 2)} ≈ 2^${fx(Math.log2(r), 2)}</b></div>`;
+    }).join("");
+  }
+  document.getElementById("or-ext").addEventListener("change", drawOrden);
+
+  // ---------- Energía ----------
+  const enH = document.getElementById("en-h"), enT = document.getElementById("en-T");
+  enH.innerHTML = [0.2, 0.1, 0.05, 0.025, 0.01].map(h => `<option value="${h}" ${h === 0.05 ? "selected" : ""}>${fh(h)}${h === 0.05 ? " (notebook)" : ""}</option>`).join("");
+  let anim = null;
+  function drawEn() {
+    const h = +enH.value, T = +enT.value;
+    document.getElementById("en-T-out").textContent = T;
+    const eu = integrar("Euler", y0, 0, T, h), si = integrar("Simpléctico", y0, 0, T, h);
+    const E = r => Array.from(r.U, (u, i) => energia(u, r.V[i]));
+    const Eeu = E(eu), Esi = E(si);
+    const series = [
+      { x: eu.T, y: Eeu, color: COLOR.Euler, w: 2.5 },
+      { x: si.T, y: Esi, color: COLOR["Simpléctico"], w: 2.5 },
+    ];
+    let rk4E = null;
+    if (document.getElementById("en-rk4").checked) {
+      const rk = integrar("RK4", y0, 0, T, h); rk4E = E(rk);
+      series.push({ x: rk.T, y: rk4E, color: COLOR.RK4, dash: "6 4", w: 2 });
+    }
+    plot(document.getElementById("en-chart"), { series, hlines: [{ y: 0.5 }], xlabel: "Tiempo t", ylabel: "Energía E(t)", ydec: 1 });
+    const sMin = Math.min(...Esi), sMax = Math.max(...Esi);
+    const pad = Math.max(0.002, (sMax - sMin) * 0.2);
+    plot(document.getElementById("en-zoom"), { series: [{ x: si.T, y: Esi, color: COLOR["Simpléctico"], w: 1.6 }], hlines: [{ y: 0.5 }], ydom: [sMin - pad, sMax + pad], xlabel: "Tiempo t", ylabel: "Energía E(t)", yfmt: v => fx(v, 3) });
+    const n = Eeu.length - 1, esNB = h === 0.05 && T === 50;
+    const cmp = (aqui, nb, d) => esNB ? ` ${pill(fx(aqui, d) === fx(nb, d))} <span class="muted">notebook: ${fx(nb, d)}</span>` : "";
+    document.getElementById("en-read").innerHTML = [
+      [COLOR.Euler, `Euler explícito · E(${T})`, fx(Eeu[n], 4) + cmp(Eeu[n], NB.Efin, 4)],
+      [COLOR.Euler, "Euler explícito · aumento relativo", fx(Eeu[n] / Eeu[0], 2) + "×" + cmp(Eeu[n] / Eeu[0], NB.factor, 2)],
+      [COLOR["Simpléctico"], "Simpléctico · rango de E", `${fx(sMin, 4)} a ${fx(sMax, 4)}` + (esNB ? ` ${pill(fx(sMin, 4) === fx(NB.sMin, 4) && fx(sMax, 4) === fx(NB.sMax, 4))}` : "")],
+      ...(rk4E ? [[COLOR.RK4, `RK4 · E(${T})`, fx(rk4E[rk4E.length - 1], 6)]] : []),
+    ].map(([c, l, v]) => `<div class="readout" style="border-left-color:${c}"><span>${l}</span><b>${v}</b></div>`).join("");
+    anim = { eu, si, i: 0 };
+    const sc = document.getElementById("an-scrub");
+    sc.max = eu.U.length - 1; sc.value = 0;
+    drawPend(0);
+  }
+  enH.addEventListener("change", drawEn); enT.addEventListener("input", drawEn);
+  document.getElementById("en-rk4").addEventListener("change", drawEn);
+
+  // ---------- Animación ----------
+  const cv = document.getElementById("an-canvas"), ctx = cv.getContext("2d");
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  function drawPend(i) {
+    if (!anim) return;
+    anim.i = i;
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    const panels = [["Euler explícito", anim.eu, css("--c-euler")], ["Euler simpléctico", anim.si, css("--c-simp")]];
+    panels.forEach(([nom, r, col], k) => {
+      const cx = W / 4 + k * W / 2, cy = 150, L = 110;
+      ctx.strokeStyle = css("--line"); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx, cy, L, 0, Math.PI * 2); ctx.stroke();
+      // estela
+      ctx.strokeStyle = col; ctx.globalAlpha = 0.25; ctx.lineWidth = 2; ctx.beginPath();
+      for (let j = Math.max(0, i - 60); j <= i; j++) {
+        const u = r.U[j], x = cx + L * Math.sin(u), y = cy + L * Math.cos(u);
+        j === Math.max(0, i - 60) ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke(); ctx.globalAlpha = 1;
+      const u = r.U[i], x = cx + L * Math.sin(u), y = cy + L * Math.cos(u);
+      ctx.strokeStyle = css("--ink"); ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = css("--ink"); ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.font = `600 20px ${css("--f-display")}`; ctx.textAlign = "center"; ctx.fillText(nom, cx, 300);
+      ctx.font = `15px ${css("--f-mono")}`; ctx.fillStyle = css("--muted");
+      ctx.fillText(`u = ${fx(u, 3)} rad · E = ${fx(energia(u, r.V[i]), 3)}`, cx, 328);
+    });
+    document.getElementById("an-t").textContent = fx(anim.eu.T[i], 1) + " s";
+    document.getElementById("an-scrub").value = i;
+  }
+  let playing = false, raf = 0;
+  const btn = document.getElementById("an-play");
+  function tick() {
+    if (!playing || !anim) return;
+    const step = Math.max(1, Math.round(0.08 / (+enH.value)));
+    let i = anim.i + step;
+    if (i >= anim.eu.U.length) { i = anim.eu.U.length - 1; playing = false; btn.textContent = "Reproducir"; }
+    drawPend(i);
+    if (playing) raf = requestAnimationFrame(tick);
+  }
+  btn.addEventListener("click", () => {
+    playing = !playing; btn.textContent = playing ? "Pausar" : "Reproducir";
+    if (playing) { if (anim.i >= anim.eu.U.length - 1) anim.i = 0; raf = requestAnimationFrame(tick); } else cancelAnimationFrame(raf);
+  });
+  document.getElementById("an-reset").addEventListener("click", () => { playing = false; btn.textContent = "Reproducir"; cancelAnimationFrame(raf); drawPend(0); });
+  document.getElementById("an-scrub").addEventListener("input", e => drawPend(+e.target.value));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => drawPend(anim ? anim.i : 0));
+
+  drawEx(); drawStep(); drawOrden(); drawEn();
+})();
+</script>
