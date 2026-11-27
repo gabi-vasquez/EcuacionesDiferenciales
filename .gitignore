@@ -1,0 +1,5 @@
+# Material de estudio local: no se publica
+*.pdf
+integradores_oscilador.ipynb
+.ipynb_checkpoints/
+.DS_Store
